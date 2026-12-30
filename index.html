@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Deckle Planner by Pankaj Gupta</title>
+<meta name="claude:search" content="A deckle combination planner for two board machines, BM4 and BM5. Enter deckle limits, products, standard sizes and ordered tonnage to get low-trim cutting combinations. A trim or cutting stock calculator with simple tables.">
+<style>
+:root{--bg:#f5f6f4;--card:#fff;--fg:#1c2420;--mu:#64706a;--ln:#d9ded9;--ac:#14694a;--bad:#a8321f;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121614;--card:#1b211e;--fg:#e6ebe7;--mu:#98a49d;--ln:#303934;--ac:#5cc79c;--bad:#ff8d78;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121614;--card:#1b211e;--fg:#e6ebe7;--mu:#98a49d;--ln:#303934;--ac:#5cc79c;--bad:#ff8d78;color-scheme:dark}
+:root{box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.45 system-ui,sans-serif}
+main{max-width:52rem;margin:auto;padding:1rem}
+section{background:var(--card);border:1px solid var(--ln);border-radius:10px;padding:1rem;margin-bottom:1rem}
+h1{font-size:1.4rem}h2{font-size:1.05rem;margin:0 0 .6rem}
+.r{display:flex;flex-wrap:wrap;gap:.6rem;align-items:end;margin-bottom:.5rem}
+label{display:flex;flex-direction:column;font-size:.8rem;color:var(--mu)}
+input,select,button{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--ln);border-radius:6px;padding:.4rem .55rem;max-width:100%}
+input[type=number]{width:7rem}
+button{cursor:pointer}.p{background:var(--ac);color:var(--card);border-color:var(--ac);font-weight:600}
+.w{overflow-x:auto}table{border-collapse:collapse;width:100%;margin:.5rem 0}
+th,td{border-bottom:1px solid var(--ln);padding:.35rem .5rem;text-align:left;white-space:nowrap}
+.mu{color:var(--mu);font-size:.85rem}.bad{color:var(--bad)}
+</style></head><body><main>
+<h1>Deckle Planner by Pankaj Gupta</h1>
+<section><h2>1. Machine limits</h2><div id="m"></div></section>
+<section><h2>2. Products and standard sizes</h2>
+<div class="r"><label>Product<input id="pn"></label><label>GSM<input id="pg" type="number"></label>
+<label>Made on<select id="pm"><option>Both</option><option>BM4</option><option>BM5</option></select></label>
+<label>Sizes in cm, comma separated<input id="ps" placeholder="e.g. 63.5, 76, 90"></label><button id="ap">Add / update</button></div>
+<div class="mu">To add sizes later, enter the same product and GSM again.</div><div class="w" id="pl"></div></section>
+<section><h2>3. Order tonnage</h2>
+<div class="r"><label>Machine<select id="om"><option>BM4</option><option>BM5</option></select></label>
+<label>Product<select id="op"></select></label><label>GSM<select id="og"></select></label><label>Size (cm), any width<input id="os" type="number" min="0" step="any" list="osl"></label><datalist id="osl"></datalist>
+<label>Tonnes<input id="ot" type="number" min="0" step="any"></label><button id="ao">Add order</button></div>
+<div class="w" id="ol"></div><p><label style="flex-direction:row;gap:.4rem"><input type="checkbox" id="fl" checked>Use other standard sizes as fillers (made as extra stock)</label></p><button class="p" id="go">Make combinations</button></section>
+<div id="out"></div>
+<p class="mu">Data is saved only in this browser, on this device.</p>
+</main>
+<script>
+const $=i=>document.getElementById(i),E=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),f=(n,d=2)=>+n.toFixed(d);
+const Z=[56,58.5,63.5,80,113.5,118.5,128.5],DP={113.5:56,118.5:58.5,128.5:63.5};
+let S={m:{BM4:{min:242,max:250,cuts:6,reel:40},BM5:{min:365,max:370,cuts:9,reel:40}},p:['JK TUFFCOTE','JK ULTIMA'].flatMap((n,i)=>[300,350].map((g,j)=>({id:i*2+j+1,n,g,on:'Both',s:[...Z]}))),o:{BM4:[],BM5:[]}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('deckle2'))||{})}catch(e){}
+const save=()=>{try{localStorage.setItem('deckle2',JSON.stringify(S))}catch(e){}};
+const name=p=>p.n+' '+p.g+' GSM',on=()=>S.p.filter(p=>p.on==='Both'||p.on===$('om').value);
+function draw(){
+ $('pl').innerHTML=S.p.length?'<table><tr><th>Product<th>Machine<th>Sizes (cm)<th></tr>'+S.p.map((p,i)=>`<tr><td>${E(name(p))}<td>${p.on}<td>${p.s.map(w=>`${w} <button data-s="${i},${w}" aria-label="Remove size ${w}">×</button>`).join(' ')}<td><button data-p="${i}">Delete</button>`).join('')+'</table>':'';
+ fill('op',[...new Set(on().map(p=>p.n))]);gsm();
+ const o=S.o[$('om').value];
+ $('ol').innerHTML=o.length?'<table><tr><th>Product<th>Size<th>Tonnes<th></tr>'+o.map((r,i)=>{const p=S.p.find(p=>p.id==r.id);return `<tr><td>${E(name(p))}<td>${r.w} cm<td>${r.t}<td><button data-o="${i}">Remove</button>`}).join('')+'</table>':'<p class="mu">No orders for this machine yet.</p>';
+ $('out').innerHTML='';save();
+}
+function fill(id,list){const c=$(id).value;$(id).innerHTML=list.map(v=>`<option>${E(v)}</option>`).join('');if(list.map(String).includes(c))$(id).value=c}
+const pick=()=>on().find(p=>p.n===$('op').value&&p.g==$('og').value);
+function gsm(){fill('og',on().filter(p=>p.n===$('op').value).map(p=>p.g));sizes()}
+function sizes(){const p=pick();$('osl').innerHTML=p?p.s.map(w=>`<option value="${w}">${w}${DP[w]?' (double pocket of '+DP[w]+')':''}</option>`).join(''):''}
+$('m').innerHTML=['BM4','BM5'].map(b=>`<div class="r"><b>${b}</b>`+[['min','Min deckle (cm)'],['max','Max deckle (cm)'],['cuts','Max reels across'],['reel','Min reel width (cm)']].map(([k,l])=>`<label>${l}<input type="number" min="0" step="any" data-m="${b},${k}" value="${S.m[b][k]}"></label>`).join('')+'</div>').join('');
+$('m').oninput=e=>{const[b,k]=e.target.dataset.m.split(',');S.m[b][k]=e.target.value;$('out').innerHTML='';save()};
+$('ap').onclick=()=>{
+ const n=$('pn').value.trim(),g=+$('pg').value,s=$('ps').value.split(',').map(Number).filter(w=>w>0);
+ if(!n||!(g>0)||!s.length){alertBox('Enter product, GSM and at least one size.');return}
+ let p=S.p.find(p=>p.n.toLowerCase()===n.toLowerCase()&&p.g===g);
+ if(!p)S.p.push(p={id:Date.now(),n,g,s:[]});
+ p.on=$('pm').value;p.s=[...new Set([...p.s,...s])].sort((a,b)=>a-b);
+ for(const b in S.o)S.o[b]=S.o[b].filter(r=>r.id!==p.id||p.on==='Both'||p.on===b);
+ $('ps').value='';draw();
+};
+function alertBox(t){$('out').innerHTML=`<section class="bad">${E(t)}</section>`;$('out').scrollIntoView()}
+$('ao').onclick=()=>{
+ const id=pick()?.id,w=+$('os').value,t=+$('ot').value,o=S.o[$('om').value];
+ if(!id||!(w>0)||!(t>0)){alertBox('Choose a product, enter the size in cm and the tonnes.');return}
+ const L=S.m[$('om').value];
+ if(w<+L.reel||w>+L.max){alertBox('Size must be between '+L.reel+' and '+L.max+' cm on this machine.');return}
+ const r=o.find(r=>r.id===id&&r.w===w);r?r.t=f(r.t+t,3):o.push({id,w,t});$('ot').value='';$('os').value='';draw();
+};
+document.onclick=e=>{const d=e.target.dataset;
+ if(d.p!==undefined){const[p]=S.p.splice(+d.p,1);for(const b in S.o)S.o[b]=S.o[b].filter(r=>r.id!==p.id);draw()}
+ if(d.s){const[i,w]=d.s.split(',').map(Number),p=S.p[i];p.s=p.s.filter(x=>x!==w);for(const b in S.o)S.o[b]=S.o[b].filter(r=>r.id!==p.id||r.w!==w);draw()}
+ if(d.o!==undefined){S.o[$('om').value].splice(+d.o,1);draw()}
+};
+$('om').onchange=draw;$('op').onchange=gsm;$('og').onchange=sizes;$('fl').onchange=()=>$('out').innerHTML='';
+function patterns(w,L){
+ const out=[],c=[];let full=false;
+ (function go(i,sum,n){
+  if(full)return;
+  if(i===w.length){if(n&&sum>=L.min-1e-6){out.push({a:c.map((k,j)=>[j,k]).filter(x=>x[1]),u:sum});full=out.length>=200000}return}
+  for(let k=0;n+k<=L.cuts&&sum+k*w[i]<=L.max+1e-6;k++){c[i]=k;go(i+1,sum+k*w[i],n+k)}
+  c[i]=0;
+ })(0,0,0);
+ return{out,full};
+}
+// Linear programme: least total run length that covers every size's demand
+function solve(q,P,max){
+ const m=q.length,M=1e6,B=q.map((_,i)=>({art:i,c:M,a:[[i,1]]})),x=q.slice(),I=q.map((_,i)=>q.map((_,j)=>+(i===j)));
+ for(let it=0;it<5000;it++){
+  const y=q.map((_,j)=>B.reduce((s,b,i)=>s+b.c*I[i][j],0));
+  let best=-1e-7,e=null;
+  for(const p of P){let r=1+1e-5*(max-p.u)/max;for(const[i,k]of p.a)r-=y[i]*k;if(r<best){best=r;e={p,c:1+1e-5*(max-p.u)/max,a:p.a}}}
+  for(let i=0;i<m;i++)if(y[i]<best){best=y[i];e={c:0,a:[[i,-1]]}}
+  if(!e)break;
+  const u=I.map(row=>e.a.reduce((s,[i,k])=>s+row[i]*k,0));
+  let l=-1,t=Infinity;
+  u.forEach((v,i)=>{if(v>1e-9){const z=Math.max(0,x[i])/v;if(z<t-1e-12){t=z;l=i}}});
+  if(l<0)break;
+  I[l]=I[l].map(v=>v/u[l]);x[l]=t;
+  for(let i=0;i<m;i++)if(i!==l){I[i]=I[i].map((v,j)=>v-u[i]*I[l][j]);x[i]-=u[i]*t}
+  B[l]=e;
+ }
+ return B.map((b,i)=>({p:b.p,x:x[i],bad:b.art!==undefined&&x[i]>1e-6}));
+}
+$('go').onclick=()=>{
+ const b=$('om').value,L={};for(const k in S.m[b])L[k]=+S.m[b][k];
+ if(!(L.max>0&&L.min>0&&L.min<=L.max&&L.cuts>=1))return alertBox('Enter the min deckle, max deckle and max reels for '+b+'.');
+ if(!S.o[b].length)return alertBox('Add at least one order for '+b+'.');
+ let html='';
+ for(const id of new Set(S.o[b].map(r=>r.id))){
+  const p=S.p.find(p=>p.id===id);let R=S.o[b].filter(r=>r.id===id),skip=[];
+  R=R.filter(r=>{const ok=r.w>=L.reel&&r.w<=L.max;if(!ok)skip.push(r.w+' cm is outside the reel width limits');return ok});
+  const fill_=()=>$('fl').checked?p.s.filter(w=>w>=L.reel&&w<=L.max&&!R.some(r=>r.w===w)):[];
+  let W=R.map(r=>r.w).concat(fill_()),G=patterns(W,L);
+  const covered=R.map((r,i)=>G.out.some(g=>g.a.some(a=>a[0]===i)));
+  R.forEach((r,i)=>{if(!covered[i])skip.push(r.w+' cm fits no combination within the deckle range')});
+  if(covered.includes(false)){R=R.filter((r,i)=>covered[i]);W=R.map(r=>r.w).concat(fill_());G=patterns(W,L)}
+  html+=`<section><h2>${b}: ${E(name(p))}</h2>`+skip.map(s=>`<p class="bad">Not planned: ${s}.</p>`).join('');
+  if(!R.length){html+='</section>';continue}
+  // demand in km of single reel: tonnes = width(cm) × km × GSM / 100000
+  const res=solve(R.map(r=>r.t*1e5/(p.g*r.w)),G.out.map(g=>({a:g.a.filter(a=>a[0]<R.length),u:g.u,all:g.a})),L.max);
+  if(res.some(z=>z.bad)){html+='<p class="bad">Could not solve this set. Try fewer sizes or a wider deckle range.</p></section>';continue}
+  const made=W.map(()=>0);let tot=0,trim=0,rows='';
+  res.filter(z=>z.p&&z.x>1e-6).sort((a,b)=>b.x-a.x).forEach((z,n)=>{
+   const t=z.p.u*z.x*p.g/1e5;tot+=t;trim+=(L.max-z.p.u)*z.x*p.g/1e5;
+   z.p.all.forEach(([i,k])=>made[i]+=k*W[i]*z.x*p.g/1e5);
+   rows+=`<tr><td>${n+1}<td><b>${z.p.all.map(([i,k])=>k+' × '+W[i]).join(' + ')}</b><td>${f(z.p.u)}<td>${f(L.max-z.p.u)}<td>${f(z.x)}<td>${f(t)}`;
+  });
+  html+=`<div class="w"><table><tr><th>#<th>Combination (cm)<th>Deckle used<th>Trim (cm)<th>Run (km)<th>Tonnes</tr>${rows}</table></div>
+  <div class="w"><table><tr><th>Size<th>Ordered (t)<th>Planned (t)<th>Excess (t)</tr>${W.map((w,i)=>{const t=i<R.length?R[i].t:0;return made[i]>1e-6?`<tr><td>${w} cm${t?'':' (filler)'}<td>${f(t)}<td>${f(made[i])}<td>${f(Math.max(0,made[i]-t))}`:''}).join('')}</table></div>
+  <p>Total reels: <b>${f(tot)} t</b>. Trim against max deckle: <b>${f(trim)} t (${f(100*trim/(tot+trim))}%)</b>.</p>${G.full?'<p class="bad">Too many possible combinations; only the first 200,000 were checked.</p>':''}</section>`;
+ }
+ $('out').innerHTML=html;$('out').scrollIntoView();
+};
+draw();
+</script></body></html>
